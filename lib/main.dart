@@ -1,121 +1,354 @@
 import 'package:flutter/material.dart';
 
-void main() {
-  runApp(const MyApp());
+void main() => runApp(const CalculatorApp());
+
+class CalculatorApp extends StatefulWidget {
+  const CalculatorApp({super.key});
+
+  @override
+  State<CalculatorApp> createState() => _CalculatorAppState();
 }
 
-class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+class _CalculatorAppState extends State<CalculatorApp> {
+  // ===== Feature 1: Theme Toggle =====
+  bool _isDark = false;
 
-  // This widget is the root of your application.
+  // ===== Calculator State =====
+  String _display = "0";
+  String _currentInput = "";
+  double? _operand1;
+  String? _op; // "+", "-", "*", "/"
+  bool _justEvaluated = false;
+  bool _errorState = false;
+
+  // ===== Helpers =====
+  bool get _hasOperator => _op != null;
+
+  bool _isDigit(String s) => RegExp(r'^\d$').hasMatch(s);
+
+  void _setError(String message) {
+    setState(() {
+      _display = message;
+      _currentInput = "";
+      _operand1 = null;
+      _op = null;
+      _justEvaluated = false;
+      _errorState = true;
+    });
+  }
+
+  void _clearCurrent() {
+    // ===== Feature 2: C/AC =====
+    setState(() {
+      if (_errorState) {
+        // If showing error, AC
+        _display = "0";
+        _currentInput = "";
+        _operand1 = null;
+        _op = null;
+        _justEvaluated = false;
+        _errorState = false;
+        return;
+      }
+
+      // C clears current input only (if mid-entry); otherwise AC
+      if (_currentInput.isNotEmpty) {
+        _currentInput = "";
+        _display = _operand1 != null ? _formatNumber(_operand1!) : "0";
+      } else {
+        // AC resets everything
+        _display = "0";
+        _currentInput = "";
+        _operand1 = null;
+        _op = null;
+        _justEvaluated = false;
+      }
+    });
+  }
+
+  String _formatNumber(double v) {
+    // Avoid trailing .0
+    if (v == v.roundToDouble()) return v.toInt().toString();
+    return v.toString();
+  }
+
+  void _appendDigit(String d) {
+    setState(() {
+      if (_errorState) {
+        // start fresh after error
+        _errorState = false;
+        _operand1 = null;
+        _op = null;
+        _currentInput = "";
+        _display = "0";
+      }
+
+      if (_justEvaluated && !_hasOperator) {
+        // typing after result starts a new calculation
+        _operand1 = null;
+        _currentInput = "";
+        _display = "0";
+        _justEvaluated = false;
+      }
+
+      // prevent leading zeros like "0002"
+      if (_currentInput == "0") _currentInput = "";
+      _currentInput += d;
+      _display = _currentInput.isEmpty ? "0" : _currentInput;
+    });
+  }
+
+  void _chooseOperator(String op) {
+    setState(() {
+      if (_errorState) return;
+
+      // If no input and no operand, ignore
+      if (_operand1 == null && _currentInput.isEmpty) return;
+
+      // If we have operand1 but no new input, just replace operator
+      if (_operand1 != null && _currentInput.isEmpty) {
+        _op = op;
+        _justEvaluated = false;
+        return;
+      }
+
+      // If we have current input, set it as operand1 (or evaluate chained op)
+      final inputVal = double.tryParse(_currentInput);
+      if (inputVal == null) {
+        _setError("Error");
+        return;
+      }
+
+      if (_operand1 == null) {
+        _operand1 = inputVal;
+      } else if (_op != null) {
+        // optional chaining: 2 + 3 + 4 (evaluates as you go)
+        final res = _compute(_operand1!, inputVal, _op!);
+        if (res == null) return; // error already set
+        _operand1 = res;
+        _display = _formatNumber(res);
+      }
+
+      _currentInput = "";
+      _op = op;
+      _justEvaluated = false;
+    });
+  }
+
+  double? _compute(double a, double b, String op) {
+    // ===== Feature 3: Error Handling =====
+    switch (op) {
+      case "+":
+        return a + b;
+      case "-":
+        return a - b;
+      case "*":
+        return a * b;
+      case "/":
+        if (b == 0) {
+          _setError("Cannot divide by 0");
+          return null;
+        }
+        return a / b;
+      default:
+        _setError("Error");
+        return null;
+    }
+  }
+
+  void _evaluate() {
+    setState(() {
+      if (_errorState) return;
+
+      if (_operand1 == null || _op == null || _currentInput.isEmpty) {
+        // ===== Feature 3: Error Handling =====
+        _setError("Incomplete input");
+        return;
+      }
+
+      final operand2 = double.tryParse(_currentInput);
+      if (operand2 == null) {
+        _setError("Error");
+        return;
+      }
+
+      final res = _compute(_operand1!, operand2, _op!);
+      if (res == null) return;
+
+      _display = _formatNumber(res);
+      _operand1 = res;
+      _currentInput = "";
+      _op = null;
+      _justEvaluated = true;
+    });
+  }
+
+  String _clearLabel() {
+    // Show "C" if user is mid-typing, else "AC"
+    if (_errorState) return "AC";
+    return _currentInput.isNotEmpty ? "C" : "AC";
+  }
+
+  // ===== UI =====
   @override
   Widget build(BuildContext context) {
+    final light = ThemeData(
+      brightness: Brightness.light,
+      useMaterial3: true,
+      colorScheme: ColorScheme.fromSeed(seedColor: Colors.blue),
+    );
+
+    final dark = ThemeData(
+      brightness: Brightness.dark,
+      useMaterial3: true,
+      colorScheme: ColorScheme.fromSeed(seedColor: Colors.blue, brightness: Brightness.dark),
+    );
+
+    final theme = _isDark ? dark : light;
+
     return MaterialApp(
-      title: 'Flutter Demo',
-      theme: ThemeData(
-        // This is the theme of your application.
-        //
-        // TRY THIS: Try running your application with "flutter run". You'll see
-        // the application has a purple toolbar. Then, without quitting the app,
-        // try changing the seedColor in the colorScheme below to Colors.green
-        // and then invoke "hot reload" (save your changes or press the "hot
-        // reload" button in a Flutter-supported IDE, or press "r" if you used
-        // the command line to start the app).
-        //
-        // Notice that the counter didn't reset back to zero; the application
-        // state is not lost during the reload. To reset the state, use hot
-        // restart instead.
-        //
-        // This works for code too, not just values: Most code changes can be
-        // tested with just a hot reload.
-        colorScheme: .fromSeed(seedColor: Colors.deepPurple),
+      debugShowCheckedModeBanner: false,
+      theme: theme,
+      home: Scaffold(
+        appBar: AppBar(
+          title: const Text("Simple Calculator"),
+          actions: [
+            IconButton(
+              tooltip: _isDark ? "Light mode" : "Dark mode",
+              icon: Icon(_isDark ? Icons.wb_sunny_outlined : Icons.nightlight_round),
+              onPressed: () => setState(() => _isDark = !_isDark),
+            ),
+          ],
+        ),
+        body: SafeArea(
+          child: Column(
+            children: [
+              _DisplayArea(text: _display),
+              const SizedBox(height: 8),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Column(
+                    children: [
+                      _row([
+                        _CalcButton(label: _clearLabel(), onTap: _clearCurrent, isAccent: true),
+                        _CalcButton(label: "/", onTap: () => _chooseOperator("/"), isOp: true),
+                        _CalcButton(label: "*", onTap: () => _chooseOperator("*"), isOp: true),
+                        _CalcButton(label: "-", onTap: () => _chooseOperator("-"), isOp: true),
+                      ]),
+                      _row([
+                        _CalcButton(label: "7", onTap: () => _appendDigit("7")),
+                        _CalcButton(label: "8", onTap: () => _appendDigit("8")),
+                        _CalcButton(label: "9", onTap: () => _appendDigit("9")),
+                        _CalcButton(label: "+", onTap: () => _chooseOperator("+"), isOp: true),
+                      ]),
+                      _row([
+                        _CalcButton(label: "4", onTap: () => _appendDigit("4")),
+                        _CalcButton(label: "5", onTap: () => _appendDigit("5")),
+                        _CalcButton(label: "6", onTap: () => _appendDigit("6")),
+                        _CalcButton(label: "=", onTap: _evaluate, isAccent: true),
+                      ]),
+                      _row([
+                        _CalcButton(label: "1", onTap: () => _appendDigit("1")),
+                        _CalcButton(label: "2", onTap: () => _appendDigit("2")),
+                        _CalcButton(label: "3", onTap: () => _appendDigit("3")),
+                        _CalcButton(label: "0", onTap: () => _appendDigit("0"), flex: 2),
+                      ]),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
-      home: const MyHomePage(title: 'Flutter Demo Home Page'),
+    );
+  }
+
+  Widget _row(List<Widget> children) {
+    return Expanded(
+      child: Row(
+        children: children
+            .map((w) => Expanded(
+                  flex: (w is _CalcButton && w.flex != null) ? w.flex! : 1,
+                  child: Padding(
+                    padding: const EdgeInsets.all(6),
+                    child: w,
+                  ),
+                ))
+            .toList(),
+      ),
     );
   }
 }
 
-class MyHomePage extends StatefulWidget {
-  const MyHomePage({super.key, required this.title});
-
-  // This widget is the home page of your application. It is stateful, meaning
-  // that it has a State object (defined below) that contains fields that affect
-  // how it looks.
-
-  // This class is the configuration for the state. It holds the values (in this
-  // case the title) provided by the parent (in this case the App widget) and
-  // used by the build method of the State. Fields in a Widget subclass are
-  // always marked "final".
-
-  final String title;
-
-  @override
-  State<MyHomePage> createState() => _MyHomePageState();
-}
-
-class _MyHomePageState extends State<MyHomePage> {
-  int _counter = 0;
-
-  void _incrementCounter() {
-    setState(() {
-      // This call to setState tells the Flutter framework that something has
-      // changed in this State, which causes it to rerun the build method below
-      // so that the display can reflect the updated values. If we changed
-      // _counter without calling setState(), then the build method would not be
-      // called again, and so nothing would appear to happen.
-      _counter++;
-    });
-  }
+class _DisplayArea extends StatelessWidget {
+  final String text;
+  const _DisplayArea({required this.text});
 
   @override
   Widget build(BuildContext context) {
-    // This method is rerun every time setState is called, for instance as done
-    // by the _incrementCounter method above.
-    //
-    // The Flutter framework has been optimized to make rerunning build methods
-    // fast, so that you can just rebuild anything that needs updating rather
-    // than having to individually change instances of widgets.
-    return Scaffold(
-      appBar: AppBar(
-        // TRY THIS: Try changing the color here to a specific color (to
-        // Colors.amber, perhaps?) and trigger a hot reload to see the AppBar
-        // change color while the other colors stay the same.
-        backgroundColor: Theme.of(context).colorScheme.inversePrimary,
-        // Here we take the value from the MyHomePage object that was created by
-        // the App.build method, and use it to set our appbar title.
-        title: Text(widget.title),
-      ),
-      body: Center(
-        // Center is a layout widget. It takes a single child and positions it
-        // in the middle of the parent.
-        child: Column(
-          // Column is also a layout widget. It takes a list of children and
-          // arranges them vertically. By default, it sizes itself to fit its
-          // children horizontally, and tries to be as tall as its parent.
-          //
-          // Column has various properties to control how it sizes itself and
-          // how it positions its children. Here we use mainAxisAlignment to
-          // center the children vertically; the main axis here is the vertical
-          // axis because Columns are vertical (the cross axis would be
-          // horizontal).
-          //
-          // TRY THIS: Invoke "debug painting" (choose the "Toggle Debug Paint"
-          // action in the IDE, or press "p" in the console), to see the
-          // wireframe for each widget.
-          mainAxisAlignment: .center,
-          children: [
-            const Text('You have pushed the button this many times:'),
-            Text(
-              '$_counter',
-              style: Theme.of(context).textTheme.headlineMedium,
-            ),
-          ],
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(16, 24, 16, 24),
+      alignment: Alignment.bottomRight,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.centerRight,
+        child: Text(
+          text,
+          style: const TextStyle(fontSize: 48, fontWeight: FontWeight.w600),
+          maxLines: 1,
         ),
       ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _incrementCounter,
-        tooltip: 'Increment',
-        child: const Icon(Icons.add),
+    );
+  }
+}
+
+class _CalcButton extends StatelessWidget {
+  final String label;
+  final VoidCallback onTap;
+  final bool isOp;
+  final bool isAccent;
+  final int? flex;
+
+  const _CalcButton({
+    required this.label,
+    required this.onTap,
+    this.isOp = false,
+    this.isAccent = false,
+    this.flex,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+
+    Color bg;
+    Color fg;
+
+    if (isAccent) {
+      bg = scheme.primary;
+      fg = scheme.onPrimary;
+    } else if (isOp) {
+      bg = scheme.secondaryContainer;
+      fg = scheme.onSecondaryContainer;
+    } else {
+      bg = scheme.surfaceVariant;
+      fg = scheme.onSurfaceVariant;
+    }
+
+    return ElevatedButton(
+      onPressed: onTap,
+      style: ElevatedButton.styleFrom(
+        backgroundColor: bg,
+        foregroundColor: fg,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        padding: const EdgeInsets.symmetric(vertical: 18),
+      ),
+      child: Text(
+        label,
+        style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w600),
       ),
     );
   }
